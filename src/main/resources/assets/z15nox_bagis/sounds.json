@@ -1,0 +1,32 @@
+{
+ "laugh": {
+  "sounds": [
+   "z15nox_bagis:laugh"
+  ]
+ },
+ "coin": {
+  "sounds": [
+   "z15nox_bagis:coin"
+  ]
+ },
+ "spin": {
+  "sounds": [
+   "z15nox_bagis:spin"
+  ]
+ },
+ "win": {
+  "sounds": [
+   "z15nox_bagis:win"
+  ]
+ },
+ "firework": {
+  "sounds": [
+   "z15nox_bagis:firework"
+  ]
+ },
+ "galaxy": {
+  "sounds": [
+   "z15nox_bagis:galaxy"
+  ]
+ }
+}

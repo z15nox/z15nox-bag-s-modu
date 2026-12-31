@@ -5,7 +5,9 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
@@ -13,17 +15,29 @@ import net.minecraft.util.Mth;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.Random;
 
 /** Sıradaki ödemeleri tek tek oynatır. Her şey dikdörtgen ve yazıyla çizilir. */
 final class Overlay {
     private static final int NORMAL = 0, LAUGH = 1, THANKS = 2, FIREWORKS = 3, JACKPOT = 4, GALAXY = 5;
-    private static final long[] DURATIONS = {3000, 5000, 5000, 5000, 8000, 10000};
+    private static final long[] DURATIONS = {3000, 4100, 5000, 5000, 8000, 10000};
     private static final int[] COLORS = {0xFF7CE0A0, 0xFFFFD84A, 0xFF5CC8FF, 0xFFFF8A3D, 0xFFFFC400, 0xFFC58CFF};
     private static final int WHITE = 0xFFFFFFFF;
 
+    private static final Identifier GALAXY_TEXTURE =
+            Identifier.fromNamespaceAndPath("z15nox_bagis", "textures/gui/galaxy.png");
+    private static final SoundEvent LAUGH_SOUND = sound("laugh"), COIN_SOUND = sound("coin"),
+            FIREWORK_SOUND = sound("firework"), SPIN_SOUND = sound("spin"), WIN_SOUND = sound("win"), GALAXY_SOUND = sound("galaxy");
+
+    private static SoundEvent sound(String name) {
+        return SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("z15nox_bagis", name));
+    }
+
     private final Config config;
+    private final List<SimpleSoundInstance> playing = new ArrayList<>();
     private final ArrayDeque<Parser.Donation> queue = new ArrayDeque<>();
     private Parser.Donation current;
     private long started;
@@ -39,6 +53,8 @@ final class Overlay {
     }
 
     void clear() {
+        for (SimpleSoundInstance sound : playing) Minecraft.getInstance().getSoundManager().stop(sound);
+        playing.clear();
         queue.clear();
         current = null;
     }
@@ -63,6 +79,7 @@ final class Overlay {
             started = now;
             step = -1;
             sender = null;
+            playing.clear();
         }
 
         int kind = kind(current.amount());
@@ -336,35 +353,14 @@ final class Overlay {
             g.fill(x, y, x + size, y + size, alpha(WHITE, light * pop));
         }
 
-        // Diski hafif yatık ve basık çiz.
-        g.pose().pushMatrix();
-        g.pose().translate(cx, cy);
-        g.pose().rotate(-0.22f);
-        g.pose().scale(pop, 0.55f * pop);
-
-        for (int i = 9; i >= 1; i--) circle(g, 0, 0, (int) (radius * i / 10f), alpha(0xFF5A3CC8, 0.035f));
-
-        // İki ana kol, iki soluk kol. İçteki yıldızlar daha hızlı döner.
-        for (int i = 0; i < 2400; i++) {
-            boolean major = i % 4 != 0;
-            int arm = (i / 4) % 2;
-            float f = (float) Math.pow(random.nextFloat(), 0.85);
-            float spread = (float) random.nextGaussian() * (major ? 0.22f : 0.55f);
-            float drift = (float) random.nextGaussian() * radius * 0.02f;
-            double angle = arm * Math.PI + (major ? 0 : Math.PI / 2) + Math.log(1 + f * 9) * 2.6
-                    + spread - s * (0.55f - f * 0.3f);
-            float r = 6 + f * radius + drift;
-            int x = (int) (Math.cos(angle) * r);
-            int y = (int) (Math.sin(angle) * r);
-            int color = f < 0.18f ? 0xFFFFE9B8 : i % 23 == 0 ? 0xFFFF6FB5 : f < 0.55f ? 0xFFB9C8FF : 0xFF6F8CFF;
-            int size = i % 31 == 0 ? 3 : f < 0.45f ? 2 : 1;
-            g.fill(x, y, x + size, y + size * 2, alpha(color, (major ? 0.95f : 0.5f) * (1f - f * 0.45f)));
-        }
-
-        // Parlak çekirdek
-        for (int i = 10; i >= 1; i--) circle(g, 0, 0, (int) (radius * 0.022f * i), alpha(0xFFFFD9A0, 0.1f));
-        circle(g, 0, 0, (int) (radius * 0.04f), 0xFFFFF6E0);
-        g.pose().popMatrix();
+        // Disk: önce ekranda yatır ve basıklaştır, sonra kendi düzleminde döndür (3B görünüm).
+        float appear = pop * Math.min(1f, s / 1.5f);
+        int size = (int) (Math.min(w * 1.05f, h * 1.75f) * (0.7f + 0.3f * Math.min(1f, s / 2f) + s * 0.008f));
+        for (int i = 6; i >= 1; i--) circle(g, cx, cy, size * i / 40, alpha(0xFF6A50D0, 0.025f * appear));
+        disk(g, cx, cy, size, -s * 0.22f, appear);
+        // Kalınlık hissi için soluk ikinci katman
+        disk(g, cx, cy + 3, (int) (size * 1.08f), -s * 0.17f + 0.35f, appear * 0.3f);
+        for (int i = 8; i >= 1; i--) circle(g, cx, cy, i * size / 260, alpha(0xFFFFE2B0, 0.07f * appear));
 
         // Ara sıra geçen kayan yıldız
         for (int i = 0; i < 3; i++) {
@@ -377,6 +373,17 @@ final class Overlay {
             }
         }
         impact(g, s, cx, cy, w, h, 0xFFE9C8FF);
+    }
+
+    private void disk(GuiGraphics g, int cx, int cy, int size, float spin, float opacity) {
+        g.pose().pushMatrix();
+        g.pose().translate(cx, cy);
+        g.pose().rotate(-0.28f);
+        g.pose().scale(1f, 0.48f);
+        g.pose().rotate(spin);
+        g.blit(RenderPipelines.GUI_TEXTURED, GALAXY_TEXTURE, -size / 2, -size / 2, 0f, 0f, size, size, size, size,
+                alpha(WHITE, opacity));
+        g.pose().popMatrix();
     }
 
     // ---- ortak parçalar ----
@@ -445,22 +452,25 @@ final class Overlay {
         int textWidth = font.width(who);
         if (title != null) textWidth = Math.max(textWidth, font.width(title));
         int face = kind == LAUGH ? 28 : 0;
-        int head = 24;
-        int tall = title == null ? 17 : 21;
+        int head = 20;
+        int tall = title == null ? 14 : 18;
         int half = (8 + textWidth + face + 8 + head + 6) / 2;
 
         // Jackpot yazısına yer kalsın diye o kademede kutu daha küçük.
-        float base = Math.min(kind == JACKPOT ? 1.2f : 1.6f, (w - 10) / (2f * half));
+        float base = Math.min(kind == JACKPOT ? 0.95f : 1.15f, (w - 10) / (2f * half));
         float scale = base * pop * slam(s);
         float jx = 0;
         float jy = 0;
+        float tilt = 0;
         if (kind == GALAXY) { // yalnızca titreme
-            jx = Mth.sin(s * 71) * 1.8f;
-            jy = Mth.cos(s * 89) * 1.8f;
+            jx = Mth.sin(s * 71) * 3.5f;
+            jy = Mth.cos(s * 89) * 3f;
+            tilt = Mth.sin(s * 57) * 0.025f;
         }
 
         g.pose().pushMatrix();
         g.pose().translate(w / 2f + jx, 8 + tall * base + jy);
+        g.pose().rotate(tilt);
         g.pose().scale(scale, scale);
         g.fill(-half, -tall, half, tall, 0xE8101018);
 
@@ -593,40 +603,33 @@ final class Overlay {
 
     // ---- sesler ----
 
-    /** Her animasyonun kendi ritmi var; step aynı sesin tekrar çalmasını önler. */
+    /** step: aynı sesin tekrar çalmasını önler. 10k (teşekkür) kademesi bilerek sessizdir. */
     private void sounds(Minecraft mc, int kind, long age) {
-        int next = switch (kind) {
-            case LAUGH -> (int) (age / 900);
-            case FIREWORKS -> (int) (age / 380);
-            // Yüzler: kaç makara durdu. Kalan basamaklar: dönerken tık sesi.
-            case JACKPOT -> {
-                float t = age / 1000f;
-                int stopped = t >= STOPS[2] ? 3 : t >= STOPS[1] ? 2 : t >= STOPS[0] ? 1 : 0;
-                yield t >= STOPS[2] + 0.3f ? 400 : stopped * 100 + (stopped < 3 ? (int) (age / 100) : 0);
-            }
-            case GALAXY -> age < 2000 ? 0 : 1;
-            default -> 0;
-        };
+        int next = 0;
+        if (kind == JACKPOT) { // kaç makara durdu; 4 = kazandı
+            float t = age / 1000f;
+            next = t >= STOPS[2] + 0.3f ? 4 : t >= STOPS[2] ? 3 : t >= STOPS[1] ? 2 : t >= STOPS[0] ? 1 : 0;
+        }
         if (next == step) return;
-        boolean first = step < 0;
-        int previous = step;
         step = next;
         switch (kind) {
-            case LAUGH -> play(mc, SoundEvents.WITCH_CELEBRATE, 1.2f);
-            case THANKS -> play(mc, SoundEvents.PLAYER_LEVELUP, 1f);
-            case FIREWORKS -> play(mc, SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, 1f);
+            case LAUGH -> play(mc, LAUGH_SOUND, 1f);
+            case THANKS -> { }
+            case FIREWORKS -> play(mc, FIREWORK_SOUND, 1f);
             case JACKPOT -> {
-                if (next == 400) play(mc, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f);
-                else if (!first && next / 100 != previous / 100) play(mc, SoundEvents.ANVIL_LAND, 0.8f); // DANK
-                else play(mc, SoundEvents.LEVER_CLICK, 1.8f);
+                if (next == 0) play(mc, SPIN_SOUND, 1f);
+                else if (next == 4) play(mc, WIN_SOUND, 1f);
+                else play(mc, SoundEvents.ANVIL_PLACE, 1f); // DANK: Minecraft'ın örs koyma sesi
             }
-            case GALAXY -> play(mc, first ? SoundEvents.END_PORTAL_SPAWN : SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f);
-            default -> play(mc, SoundEvents.EXPERIENCE_ORB_PICKUP, 1f);
+            case GALAXY -> play(mc, GALAXY_SOUND, 1f);
+            default -> play(mc, COIN_SOUND, 1f);
         }
     }
 
     private void play(Minecraft mc, SoundEvent sound, float pitch) {
         if (!config.sound) return;
-        mc.getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, Mth.clamp(config.volume, 0f, 1f)));
+        SimpleSoundInstance instance = SimpleSoundInstance.forUI(sound, pitch, Mth.clamp(config.volume, 0f, 1f));
+        playing.add(instance);
+        mc.getSoundManager().play(instance);
     }
 }
