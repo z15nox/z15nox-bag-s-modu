@@ -19,11 +19,11 @@ final class PanelScreen extends Screen {
     @Override
     protected void init() {
         // Ekran kısaysa sığması için satır aralığı küçülür.
-        int step = Math.max(17, Math.min(22, (height - 24) / 11));
+        int step = Math.max(17, Math.min(22, (height - 24) / 12));
         int y = 20;
 
-        for (int i = 0; i < 5; i++) {
-            long amount = i == 0 ? 1 : config.limits[i - 1];
+        long[] amounts = {1_000, 31, config.limits[0], config.limits[1], config.limits[2], config.limits[3]};
+        for (long amount : amounts) {
             button(8, y, 130, "Test: " + String.format("%,d", amount), b -> {
                 overlay.clear();
                 overlay.add(new Parser.Donation("z15nox", amount));
@@ -71,7 +71,7 @@ final class PanelScreen extends Screen {
 
     private void move(int dx, int dy) {
         config.panel = true;
-        config.panelX = Math.max(0, Math.min(width - 110, config.panelX + dx));
+        config.panelX = Math.max(0, Math.min(width - 120, config.panelX + dx));
         config.panelY = Math.max(0, Math.min(height - 75, config.panelY + dy));
         config.save();
         rebuildWidgets();

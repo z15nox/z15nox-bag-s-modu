@@ -27,6 +27,8 @@ public final class Config {
 
     /** Yerleşik kalıplar dosyaya yazılmaz; böylece mod güncellenince onlar da güncellenir. */
     static final List<String> BUILT_IN = List.of(
+            // AesirMC: "kojganda sana 10000$ gönderdi."
+            "^(?:\\[[^\\]]{1,24}\\]\\s*|[^A-Za-z0-9_\\[<]{0,8})*(?<name>[A-Za-z0-9_]{1,16})\\s+sana\\s+\\$?\\s?(?<amount>\\d[\\d.,]*\\s?(?:[kmb](?![a-z]))?)\\s*(?:\\$|TL|TRY)?\\s*g[öo]nderdi\\W*$",
             "^(?:\\[[^\\]]{1,24}\\]\\s*|[^A-Za-z0-9_\\[<]{0,8})*(?<amount>\\d[\\d.,]*\\s?(?:[kmb](?![a-z]))?)[^A-Za-z0-9_]*(?:(?:TL|TRY)[^A-Za-z0-9_]+)?(?<name>[A-Za-z0-9_]{1,16})\\s+hesab[ıi]ndan\\s+al[ıi]nd[ıi]\\W*$",
             "^(?:\\[[^\\]]{1,24}\\]\\s*|[^A-Za-z0-9_\\[<]{0,8})*(?<name>[A-Za-z0-9_]{1,16}) paid you\\D{0,10}(?<amount>\\d[\\d.,]*\\s?[kmb]?)\\W*$"
     );
