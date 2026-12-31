@@ -7,6 +7,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 /** config/z15nox-bagis.json */
@@ -18,13 +19,23 @@ public final class Config {
     public int panelX = 6;
     public int panelY = 40;
     public boolean sound = true;
+    public float volume = 1.0f;
     /** Alt sınırlar: orta, büyük, dev, efsane */
     public long[] limits = {10_000L, 100_000L, 1_000_000L, 10_000_000L};
-    /** Sunucu mesaj biçimi değişirse buraya yeni regex eklenebilir. */
-    public List<String> patterns = List.of(
-            "^\\W*(?<amount>\\d[\\d.,]*\\s?[kKmMbB]?)\\W.*?(?<name>[A-Za-z0-9_]{1,16})\\s+hesab[ıi]ndan\\s+al[ıi]nd[ıi]\\W*$",
-            "^(?<name>[A-Za-z0-9_]{1,16}) paid you\\D{0,10}(?<amount>\\d[\\d.,]*\\s?[kKmMbB]?)\\W*$"
+    /** Sunucu farklı bir mesaj kullanırsa buraya regex eklenebilir (name ve amount gruplarıyla). */
+    public List<String> ekPatterns = List.of();
+
+    /** Yerleşik kalıplar dosyaya yazılmaz; böylece mod güncellenince onlar da güncellenir. */
+    static final List<String> BUILT_IN = List.of(
+            "^(?:\\[[^\\]]{1,24}\\]\\s*|[^A-Za-z0-9_\\[<]{0,8})*(?<amount>\\d[\\d.,]*\\s?(?:[kmb](?![a-z]))?)[^A-Za-z0-9_]*(?:(?:TL|TRY)[^A-Za-z0-9_]+)?(?<name>[A-Za-z0-9_]{1,16})\\s+hesab[ıi]ndan\\s+al[ıi]nd[ıi]\\W*$",
+            "^(?:\\[[^\\]]{1,24}\\]\\s*|[^A-Za-z0-9_\\[<]{0,8})*(?<name>[A-Za-z0-9_]{1,16}) paid you\\D{0,10}(?<amount>\\d[\\d.,]*\\s?[kmb]?)\\W*$"
     );
+
+    List<String> allPatterns() {
+        List<String> all = new ArrayList<>(BUILT_IN);
+        all.addAll(ekPatterns);
+        return all;
+    }
 
     static Config load() {
         try {
@@ -33,7 +44,7 @@ public final class Config {
                 if (c != null) {
                     Config d = new Config();
                     if (c.limits == null || c.limits.length != 4) c.limits = d.limits;
-                    if (c.patterns == null) c.patterns = d.patterns;
+                    if (c.ekPatterns == null) c.ekPatterns = d.ekPatterns;
                     return c;
                 }
             } else {

@@ -3,6 +3,10 @@ package com.z15nox.bagis;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.client.KeyMapping;
+import org.lwjgl.glfw.GLFW;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -26,6 +30,13 @@ public final class BagisMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         reload();
+
+        // Ayarlar > Kontroller ekranından değiştirilebilir. Varsayılan: K
+        KeyMapping panelKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.z15nox_bagis.panel", GLFW.GLFW_KEY_K,
+                KeyMapping.Category.register(Identifier.fromNamespaceAndPath("z15nox_bagis", "main"))));
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            while (panelKey.consumeClick()) client.setScreen(new PanelScreen(config, overlay));
+        });
 
         // Yalnızca sistem mesajları: oyuncular sohbete yazarak sahte bağış tetikleyemesin.
         ClientReceiveMessageEvents.GAME.register((message, actionBar) -> {
@@ -92,7 +103,7 @@ public final class BagisMod implements ClientModInitializer {
 
     private void reload() {
         config = Config.load();
-        parser = new Parser(config.patterns);
+        parser = new Parser(config.allPatterns());
         overlay = new Overlay(config);
         renderFailed = false;
     }
