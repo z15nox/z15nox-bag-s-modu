@@ -1,0 +1,25 @@
+z15nox bağış modu (Fabric 1.21.11)
+
+JAR OLUŞTURMA (bilgisayara bir şey kurmadan)
+1. github.com'da yeni bir depo aç.
+2. Zip'in içindeki her şeyi depoya yükle (.github klasörü dahil).
+   Web yüklemesi .github klasörünü atlarsa: Add file > Create new file,
+   adı .github/workflows/build.yml yaz ve dosyanın içeriğini yapıştır.
+3. Actions sekmesi > build > Run workflow.
+4. Bitince altta "z15nox-bagis-modu" dosyasını indir; içindeki jar'ı kullan
+   (-sources ile biten değil).
+
+Ya da JDK 21 + Gradle 9.2.1 kuruluysa: gradle build  (jar: build/libs)
+
+KURULUM
+Jar'ı ve Fabric API'yi .minecraft/mods klasörüne koy.
+
+KOMUTLAR
+/z15 test 1m      deneme animasyonu
+/z15 temizle      sırayı boşalt
+/z15 panel        fiyat panelini aç/kapat
+/z15 panel 6 40   panelin yerini değiştir
+/z15 ses          sesi aç/kapat
+/z15 yenile       ayar dosyasını tekrar oku
+
+Ayarlar: .minecraft/config/z15nox-bagis.json

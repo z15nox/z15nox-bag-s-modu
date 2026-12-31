@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "z15nox_bagis",
+  "version": "1.0.0",
+  "name": "z15nox bağış modu",
+  "description": "Gelen bağışları sıralı ekran animasyonlarıyla gösterir.",
+  "authors": ["z15nox"],
+  "environment": "client",
+  "entrypoints": { "client": ["com.z15nox.bagis.BagisMod"] },
+  "depends": { "fabricloader": ">=0.18.4", "minecraft": "~1.21.11", "java": ">=21", "fabric-api": "*" }
+}
