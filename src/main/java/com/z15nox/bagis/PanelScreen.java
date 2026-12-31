@@ -26,7 +26,7 @@ final class PanelScreen extends Screen {
         for (long amount : amounts) {
             button(8, y, 130, "Test: " + String.format("%,d", amount), b -> {
                 overlay.clear();
-                overlay.add(new Parser.Donation("z15nox", amount));
+                overlay.add(new Parser.Donation(minecraft.getUser().getName(), amount));
             });
             y += step;
         }

@@ -69,7 +69,7 @@ public final class BagisMod implements ClientModInitializer {
                         context.getSource().sendError(Component.literal("Örnek: /z15 test 1m"));
                         return 0;
                     }
-                    overlay.add(new Parser.Donation("z15nox", amount));
+                    overlay.add(new Parser.Donation(context.getSource().getClient().getUser().getName(), amount));
                     return 1;
                 })))
                 .then(literal("temizle").executes(context -> {

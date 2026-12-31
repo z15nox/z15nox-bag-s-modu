@@ -3,6 +3,8 @@ package com.z15nox.bagis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -26,6 +28,7 @@ final class Overlay {
     private Parser.Donation current;
     private long started;
     private int step;
+    private PlayerInfo sender;
 
     Overlay(Config config) {
         this.config = config;
@@ -59,6 +62,7 @@ final class Overlay {
             if (current == null) return;
             started = now;
             step = -1;
+            sender = null;
         }
 
         int kind = kind(current.amount());
@@ -77,42 +81,33 @@ final class Overlay {
         float t = Math.min(1f, Math.min(age / 400f, (duration - age) / 400f));
         float pop = 1f - (1f - t) * (1f - t);
         // Minecraft renk kodları: sarı isim, yeşil miktar, beyaz "BAĞIŞLADI", hepsi kalın.
-        String who = "§e§l" + current.name().toUpperCase(Locale.ROOT)
-                + " §a§l" + compact(current.amount()) + " §f§lBAĞIŞLADI";
+        String who = "§e§l" + current.name()
+                + " §a§l" + compact(current.amount()).toLowerCase(Locale.ROOT) + " §f§lbağışladı";
 
         switch (kind) {
-            case LAUGH -> laugh(g, mc.font, s, w, h, pop, who);
-            case THANKS -> thanks(g, mc.font, s, w, h, pop, who);
+            case LAUGH -> laugh(g, s, w, h);
+            case THANKS -> thanks(g, s, w, h, pop);
             case FIREWORKS -> {
-                fireworks(g, s, w, h, 12, 0.38f);
-                banner(g, mc.font, null, who, w / 2, h / 4, pop, COLORS[FIREWORKS], w);
+                impact(g, s, w / 2, 32, w, h, COLORS[FIREWORKS]);
+                fireworks(g, s, w, h, 22, 0.2f);
+                fireworks(g, s - 0.9f, w, h, 14, 0.27f);
+                confetti(g, s - 2f, w, h, 110);
             }
-            case JACKPOT -> jackpot(g, mc.font, s, w, h, pop, who);
-            case GALAXY -> galaxy(g, mc.font, s, w, h, pop, who);
-            default -> banner(g, mc.font, null, who, w / 2, 48, pop, COLORS[NORMAL], w);
+            case JACKPOT -> jackpot(g, mc.font, s, w, h, pop);
+            case GALAXY -> galaxy(g, s, w, h, pop);
+            default -> {
+                impact(g, s, w / 2, 32, w, h, COLORS[NORMAL]);
+                confetti(g, s, w, h, 30);
+            }
         }
+        box(g, mc, kind, who, s, w, pop);
     }
 
     // ---- animasyonlar ----
 
-    private void laugh(GuiGraphics g, Font font, float s, int w, int h, float pop, String who) {
-        Random random = new Random(started);
-        int columns = Math.max(4, w / 55);
-        int rows = Math.max(3, h / 55);
-        float cellW = (float) w / columns;
-        float cellH = (float) h / rows;
-        for (int row = 0; row < rows; row++) {
-            for (int col = 0; col < columns; col++) {
-                float delay = random.nextFloat() * 1.2f;
-                float phase = random.nextFloat() * 6.28f;
-                if (s < delay) continue;
-                float grow = Math.min(1f, (s - delay) * 4f) * pop;
-                int x = (int) ((col + 0.5f) * cellW + Math.sin(s * 9 + phase) * 4);
-                int y = (int) ((row + 0.5f) * cellH + Math.abs(Math.sin(s * 7 + phase)) * -6);
-                face(g, x, y, (int) (20 * grow));
-            }
-        }
-        banner(g, font, null, who, w / 2, h / 2, pop, COLORS[LAUGH], w);
+    private void laugh(GuiGraphics g, float s, int w, int h) {
+        impact(g, s, w / 2, 32, w, h, COLORS[LAUGH]);
+        confetti(g, s, w, h, 60);
     }
 
     /** Gözleri kısık, ağzı açık, gözünden yaş gelen gülen yüz. */
@@ -135,16 +130,18 @@ final class Overlay {
         }
     }
 
-    private void thanks(GuiGraphics g, Font font, float s, int w, int h, float pop, String who) {
+    private void thanks(GuiGraphics g, float s, int w, int h, float pop) {
+        rays(g, s, w / 2, 44, w, pop, COLORS[THANKS]);
+        impact(g, s, w / 2, 44, w, h, COLORS[THANKS]);
+        confetti(g, s, w, h, 90);
         Random random = new Random(started);
-        for (int i = 0; i < 70; i++) {
+        for (int i = 0; i < 90; i++) {
             float x = random.nextFloat() * w;
             float speed = 25 + random.nextFloat() * 50;
             float offset = random.nextFloat() * h;
             int y = (int) (h - (offset + s * speed) % (h + 20));
             heart(g, (int) (x + Math.sin(s * 2 + i) * 6), y, i % 3 == 0 ? 2 : 1, i % 2 == 0 ? 0xFFFF5C8A : 0xFF5CC8FF);
         }
-        banner(g, font, "TEŞEKKÜRLER!", who, w / 2, h / 3, pop * (1f + 0.04f * Mth.sin(s * 5)), COLORS[THANKS], w);
     }
 
     private void heart(GuiGraphics g, int x, int y, int u, int color) {
@@ -199,10 +196,15 @@ final class Overlay {
     private static final int[] SYMBOL_MAIN = {0xFFD01030, 0xFF1C8FE0, 0xFFD8102A, 0xFF202028, 0xFFE8A200};
     private static final int[] SYMBOL_EXTRA = {0xFFD01030, 0xFF9FE4FF, 0xFFFF8A9A, 0xFFFFD84A, 0xFFFFF0A0};
 
-    private void jackpot(GuiGraphics g, Font font, float s, int w, int h, float pop, String who) {
+    private void jackpot(GuiGraphics g, Font font, float s, int w, int h, float pop) {
         boolean won = s > STOPS[2] + 0.3f;
         g.fill(0, 0, w, h, alpha(0xFF140A00, 0.55f * pop));
-        if (won) coins(g, s, w, h, 170);
+        rays(g, s, w / 2, h / 2, w, pop, won ? hsv(s * 0.4f % 1f, 0.7f) : 0xFFFFC400);
+        if (won) {
+            coins(g, s, w, h, 240);
+            confetti(g, s - STOPS[2], w, h, 160);
+            impact(g, s - STOPS[2], w / 2, h / 2, w, h, 0xFFFFD84A);
+        }
 
         // Her duruşta makine kısa ve sert sarsılır; sonuncuda daha güçlü.
         float shakeX = 0;
@@ -217,7 +219,7 @@ final class Overlay {
         }
 
         int cx = w / 2;
-        int cy = h / 2;
+        int cy = h / 2 + 30;
         g.pose().pushMatrix();
         g.pose().translate(cx + shakeX, cy + shakeY);
         g.pose().scale(pop, pop);
@@ -261,10 +263,9 @@ final class Overlay {
             fireworks(g, s - STOPS[2] - 0.3f, w, h, 10, 0.35f);
             float slam = Math.max(0f, 1f - (s - STOPS[2] - 0.3f) * 5f);
             float beat = 1f + slam * 1.2f + 0.06f * Mth.sin(s * 9);
-            text(g, font, "§lJACKPOT!", cx, cy - 88, fit(font, "§lJACKPOT!", 4.5f, w) * beat * pop,
+            text(g, font, "§lJackpot!", cx, cy - 82, fit(font, "§lJackpot!", 3.4f, w) * beat * pop,
                     hsv(0.1f + 0.05f * Mth.sin(s * 6), 0.9f));
         }
-        text(g, font, who, cx, cy + 82, fit(font, who, 2f, w) * pop, WHITE);
     }
 
     /** Tek makara: semboller aşağı akar, süresi dolunca 7 ortada aniden kilitlenir. */
@@ -320,92 +321,210 @@ final class Overlay {
         }
     }
 
-    private void galaxy(GuiGraphics g, Font font, float s, int w, int h, float pop, String who) {
-        g.fill(0, 0, w, h, alpha(0xFF07031A, 0.8f * pop));
+    private void galaxy(GuiGraphics g, float s, int w, int h, float pop) {
+        g.fill(0, 0, w, h, alpha(0xFF02010A, 0.92f * pop));
         int cx = w / 2;
-        int cy = h / 2;
+        int cy = h / 2 + 18;
+        float radius = Math.min(w * 0.46f, h * 0.8f);
 
         Random random = new Random(started);
-        for (int i = 0; i < 220; i++) {
+        for (int i = 0; i < 260; i++) {
             int x = random.nextInt(Math.max(1, w));
             int y = random.nextInt(Math.max(1, h));
-            float light = 0.6f + 0.4f * Mth.sin(s * 3 + i);
-            g.fill(x, y, x + (i % 11 == 0 ? 2 : 1), y + (i % 11 == 0 ? 2 : 1), alpha(WHITE, light * pop));
+            float light = 0.55f + 0.45f * Mth.sin(s * 3 + i);
+            int size = i % 17 == 0 ? 2 : 1;
+            g.fill(x, y, x + size, y + size, alpha(WHITE, light * pop));
         }
-        // Dönen sarmal kollar
-        float reach = Math.min(w, h) * 0.75f;
-        for (int arm = 0; arm < 4; arm++) {
-            for (int i = 0; i < 110; i++) {
-                float f = i / 110f;
-                double angle = arm * Math.PI / 2 + f * 5.5 + s * 0.8;
-                float r = 10 + f * reach;
-                int x = (int) (cx + Math.cos(angle) * r + (random.nextFloat() - 0.5f) * 14);
-                int y = (int) (cy + Math.sin(angle) * r * 0.6f + (random.nextFloat() - 0.5f) * 10);
-                int size = 2 + (int) ((1f - f) * 3);
-                g.fill(x, y, x + size, y + size, alpha(hsv(0.55f + f * 0.35f, 0.7f), pop));
-            }
+
+        // Diski hafif yatık ve basık çiz.
+        g.pose().pushMatrix();
+        g.pose().translate(cx, cy);
+        g.pose().rotate(-0.22f);
+        g.pose().scale(pop, 0.55f * pop);
+
+        for (int i = 9; i >= 1; i--) circle(g, 0, 0, (int) (radius * i / 10f), alpha(0xFF5A3CC8, 0.035f));
+
+        // İki ana kol, iki soluk kol. İçteki yıldızlar daha hızlı döner.
+        for (int i = 0; i < 2400; i++) {
+            boolean major = i % 4 != 0;
+            int arm = (i / 4) % 2;
+            float f = (float) Math.pow(random.nextFloat(), 0.85);
+            float spread = (float) random.nextGaussian() * (major ? 0.22f : 0.55f);
+            float drift = (float) random.nextGaussian() * radius * 0.02f;
+            double angle = arm * Math.PI + (major ? 0 : Math.PI / 2) + Math.log(1 + f * 9) * 2.6
+                    + spread - s * (0.55f - f * 0.3f);
+            float r = 6 + f * radius + drift;
+            int x = (int) (Math.cos(angle) * r);
+            int y = (int) (Math.sin(angle) * r);
+            int color = f < 0.18f ? 0xFFFFE9B8 : i % 23 == 0 ? 0xFFFF6FB5 : f < 0.55f ? 0xFFB9C8FF : 0xFF6F8CFF;
+            int size = i % 31 == 0 ? 3 : f < 0.45f ? 2 : 1;
+            g.fill(x, y, x + size, y + size * 2, alpha(color, (major ? 0.95f : 0.5f) * (1f - f * 0.45f)));
         }
-        for (int r = 34; r > 0; r -= 6) circle(g, cx, cy, r, alpha(0xFFE9C8FF, 0.16f * pop));
-        // Kayan yıldızlar
-        for (int i = 0; i < 6; i++) {
-            float p = (s * 0.7f + i * 0.37f) % 1.4f;
+
+        // Parlak çekirdek
+        for (int i = 10; i >= 1; i--) circle(g, 0, 0, (int) (radius * 0.022f * i), alpha(0xFFFFD9A0, 0.1f));
+        circle(g, 0, 0, (int) (radius * 0.04f), 0xFFFFF6E0);
+        g.pose().popMatrix();
+
+        // Ara sıra geçen kayan yıldız
+        for (int i = 0; i < 3; i++) {
+            float p = (s * 0.55f + i * 0.47f) % 1.5f;
             if (p > 1f) continue;
-            int x = (int) (w * ((i * 0.23f) % 1f) + p * w * 0.45f);
-            int y = (int) (h * ((i * 0.17f) % 0.6f) + p * h * 0.4f);
-            for (int tail = 0; tail < 14; tail++) {
-                g.fill(x - tail * 4, y - tail * 2, x - tail * 4 + 3, y - tail * 2 + 2, alpha(WHITE, (1f - tail / 14f) * pop));
+            int x = (int) (w * (0.05f + i * 0.3f) + p * w * 0.35f);
+            int y = (int) (h * (0.2f + i * 0.22f) + p * h * 0.25f);
+            for (int tail = 0; tail < 16; tail++) {
+                g.fill(x - tail * 4, y - tail * 2, x - tail * 4 + 3, y - tail * 2 + 2, alpha(WHITE, (1f - tail / 16f) * pop));
             }
         }
-        if (s > 2f) fireworks(g, s - 2f, w, h, 18, 0.4f);
-
-        int color = hsv(s * 0.5f % 1f, 0.8f);
-        g.fill(0, 0, w, 4, color);
-        g.fill(0, h - 4, w, h, color);
-        g.fill(0, 4, 4, h - 4, color);
-        g.fill(w - 4, 4, w, h - 4, color);
-
-        wave(g, font, who.replaceAll("§.", ""), cx, cy, 4f * pop, s, w);
-    }
-
-    /** Harf harf renk değiştiren, dalgalanan ve titreyen yazı. */
-    private void wave(GuiGraphics g, Font font, String value, int cx, int cy, float size, float s, int w) {
-        float scale = fit(font, "§l" + value, size, w - 20);
-        if (scale <= 0) return;
-        float x = -font.width("§l" + value) / 2f;
-        for (int i = 0; i < value.length(); i++) {
-            String letter = "§l" + value.charAt(i);
-            float jx = Mth.sin(s * 47 + i * 2) * 1.2f;
-            float jy = Mth.sin(s * 6 + i * 0.6f) * 3 + Mth.sin(s * 53 + i) * 1.2f;
-            g.pose().pushMatrix();
-            g.pose().translate(cx + (x + jx) * scale, cy + jy * scale);
-            g.pose().scale(scale, scale);
-            g.drawString(font, letter, 0, -4, hsv((s * 0.6f + i * 0.06f) % 1f, 0.75f));
-            g.pose().popMatrix();
-            x += font.width(letter);
-        }
+        impact(g, s, cx, cy, w, h, 0xFFE9C8FF);
     }
 
     // ---- ortak parçalar ----
 
-    /** title null ise yalnızca ödeme yazısı gösterilir. */
-    private void banner(GuiGraphics g, Font font, String title, String who, int cx, int cy, float pop, int color, int w) {
-        int titleWidth = title == null ? 0 : font.width(title);
-        int half = Math.max(90, Math.max(titleWidth, font.width(who)) / 2 + 24);
-        int tall = title == null ? 13 : 20;
-        float scale = Math.min(1.8f, (w - 10) / (2f * half)) * pop;
+    /** Yazı ilk çeyrek saniyede büyükten küçüğe "çakılır". */
+    private static float slam(float s) {
+        return s < 0.25f ? 1f + 1.2f * (1f - Math.max(0f, s) / 0.25f) : 1f;
+    }
+
+    /** Tek seferlik parlama, genişleyen halka ve saçılan kıvılcımlar. */
+    private void impact(GuiGraphics g, float s, int cx, int cy, int w, int h, int color) {
+        if (s < 0 || s > 0.9f) return;
+        float p = s / 0.9f;
+        if (s < 0.35f) g.fill(0, 0, w, h, alpha(color, 0.35f * (1f - s / 0.35f)));
+        float radius = 20 + 260 * (1f - (1f - p) * (1f - p));
+        int size = 2 + (int) (4 * (1f - p));
+        for (int i = 0; i < 72; i++) {
+            double angle = i * Math.PI / 36;
+            int x = (int) (cx + Math.cos(angle) * radius);
+            int y = (int) (cy + Math.sin(angle) * radius);
+            g.fill(x, y, x + size, y + size, alpha(color, 1f - p));
+            if (i % 3 == 0) {
+                int sx = (int) (cx + Math.cos(angle + 0.04) * radius * 1.35f);
+                int sy = (int) (cy + Math.sin(angle + 0.04) * radius * 1.35f);
+                g.fill(sx, sy, sx + 2, sy + 2, alpha(WHITE, 1f - p));
+            }
+        }
+    }
+
+    /** Yavaşça dönen ışık huzmeleri. */
+    private void rays(GuiGraphics g, float s, int cx, int cy, int length, float pop, int color) {
+        for (int i = 0; i < 14; i++) {
+            g.pose().pushMatrix();
+            g.pose().translate(cx, cy);
+            g.pose().rotate((float) (i * Math.PI / 7) + s * 0.7f);
+            g.fill(20, -3, (int) (length * pop), 3, alpha(color, 0.13f));
+            g.fill(60, -8, (int) (length * pop), 8, alpha(color, 0.08f));
+            g.pose().popMatrix();
+        }
+    }
+
+    /** Alt köşelerdeki iki toptan fırlayıp yerçekimiyle düşen konfetiler. */
+    private void confetti(GuiGraphics g, float s, int w, int h, int count) {
+        if (s < 0) return;
+        Random random = new Random(started + 7);
+        for (int i = 0; i < count; i++) {
+            boolean left = i % 2 == 0;
+            float vx = (0.1f + random.nextFloat() * 0.45f) * w * (left ? 1 : -1);
+            float vy = -(0.7f + random.nextFloat() * 0.8f) * h;
+            int color = hsv(random.nextFloat(), 0.75f);
+            float t = s - random.nextFloat() * 0.5f;
+            if (t < 0) continue;
+            float drag = (1f - (float) Math.exp(-1.6f * t)) / 1.6f;
+            int x = (int) ((left ? 0 : w) + vx * drag * 1.6f);
+            int y = (int) (h + vy * drag * 1.7f + h * 0.22f * t * t);
+            if (y > h) continue;
+            int width = 1 + (int) (Math.abs(Mth.sin(t * 9 + i)) * 4);
+            g.fill(x, y, x + width, y + 3, color);
+        }
+    }
+
+    /** Mesaj kutusu: solda yazı, sağda gönderenin kafası. 100k ve üstünde gökkuşağı. */
+    private void box(GuiGraphics g, Minecraft mc, int kind, String who, float s, int w, float pop) {
+        Font font = mc.font;
+        String title = kind == THANKS ? "§lTeşekkürler!" : null;
+        int textWidth = font.width(who);
+        if (title != null) textWidth = Math.max(textWidth, font.width(title));
+        int face = kind == LAUGH ? 28 : 0;
+        int head = 24;
+        int tall = title == null ? 17 : 21;
+        int half = (8 + textWidth + face + 8 + head + 6) / 2;
+
+        // Jackpot yazısına yer kalsın diye o kademede kutu daha küçük.
+        float base = Math.min(kind == JACKPOT ? 1.2f : 1.6f, (w - 10) / (2f * half));
+        float scale = base * pop * slam(s);
+        float jx = 0;
+        float jy = 0;
+        if (kind == GALAXY) { // yalnızca titreme
+            jx = Mth.sin(s * 71) * 1.8f;
+            jy = Mth.cos(s * 89) * 1.8f;
+        }
+
         g.pose().pushMatrix();
-        g.pose().translate(cx, cy);
+        g.pose().translate(w / 2f + jx, 8 + tall * base + jy);
         g.pose().scale(scale, scale);
         g.fill(-half, -tall, half, tall, 0xE8101018);
-        g.fill(-half, -tall, half, -tall + 2, color);
-        g.fill(-half, tall - 2, half, tall, color);
-        if (title == null) {
-            g.drawCenteredString(font, who, 0, -4, WHITE);
+
+        if (kind >= FIREWORKS) {
+            rainbowBorder(g, half, tall, s);
         } else {
-            g.drawCenteredString(font, title, 0, -11, color);
-            g.drawCenteredString(font, who, 0, 4, WHITE);
+            int color = COLORS[kind];
+            g.fill(-half, -tall, half, -tall + 2, color);
+            g.fill(-half, tall - 2, half, tall, color);
+            g.fill(-half, -tall, -half + 2, tall, color);
+            g.fill(half - 2, -tall, half, tall, color);
         }
+
+        int x = -half + 8;
+        if (kind == GALAXY) { // harf harf gökkuşağı
+            String plain = who.replaceAll("§.", "");
+            int lx = x;
+            for (int i = 0; i < plain.length(); i++) {
+                String letter = "§l" + plain.charAt(i);
+                g.drawString(font, letter, lx, -4, hsv((s * 0.6f + i * 0.06f) % 1f, 0.7f));
+                lx += font.width(letter);
+            }
+        } else if (title == null) {
+            g.drawString(font, who, x, -4, WHITE);
+        } else {
+            g.drawString(font, title, x + (textWidth - font.width(title)) / 2, -13, COLORS[kind]);
+            g.drawString(font, who, x + (textWidth - font.width(who)) / 2, 3, WHITE);
+        }
+        if (kind == LAUGH) {
+            int jump = (int) (Math.abs(Mth.sin(s * 8)) * -3);
+            face(g, x + textWidth + 15, jump + 1, 11);
+        }
+        head(g, mc, half - head - 6, -head / 2, head);
         g.pose().popMatrix();
+    }
+
+    private void rainbowBorder(GuiGraphics g, int half, int tall, float s) {
+        int thick = 3;
+        for (int x = -half; x < half; x += 4) {
+            int end = Math.min(half, x + 4);
+            g.fill(x, -tall, end, -tall + thick, hsv(hue(x + half, s), 0.85f));
+            g.fill(x, tall - thick, end, tall, hsv(hue(3 * half + 2 * tall - x, s), 0.85f));
+        }
+        for (int y = -tall + thick; y < tall - thick; y += 4) {
+            int end = Math.min(tall - thick, y + 4);
+            g.fill(half - thick, y, half, end, hsv(hue(2 * half + y + tall, s), 0.85f));
+            g.fill(-half, y, -half + thick, end, hsv(hue(4 * half + 3 * tall - y, s), 0.85f));
+        }
+    }
+
+    private static float hue(int distance, float s) {
+        float value = distance / 180f - s * 0.8f;
+        return value - (float) Math.floor(value);
+    }
+
+    /** Oyuncu listesindeki görünümden kafayı çizer; bulunamazsa soru işareti. */
+    private void head(GuiGraphics g, Minecraft mc, int x, int y, int size) {
+        if (sender == null && mc.getConnection() != null) sender = mc.getConnection().getPlayerInfo(current.name());
+        if (sender != null) {
+            PlayerFaceRenderer.draw(g, sender.getSkin(), x, y, size);
+        } else {
+            g.fill(x, y, x + size, y + size, 0xFF4A4A55);
+            g.drawCenteredString(mc.font, "?", x + size / 2, y + size / 2 - 4, WHITE);
+        }
     }
 
     /** 31, 10K, 1,5M, 2B gibi kısa yazım; fazla basamaklar aşağı yuvarlanır. */
@@ -485,7 +604,7 @@ final class Overlay {
                 int stopped = t >= STOPS[2] ? 3 : t >= STOPS[1] ? 2 : t >= STOPS[0] ? 1 : 0;
                 yield t >= STOPS[2] + 0.3f ? 400 : stopped * 100 + (stopped < 3 ? (int) (age / 100) : 0);
             }
-            case GALAXY -> age < 2000 ? 0 : 1 + (int) ((age - 2000) / 800);
+            case GALAXY -> age < 2000 ? 0 : 1;
             default -> 0;
         };
         if (next == step) return;
@@ -501,8 +620,7 @@ final class Overlay {
                 else if (!first && next / 100 != previous / 100) play(mc, SoundEvents.ANVIL_LAND, 0.8f); // DANK
                 else play(mc, SoundEvents.LEVER_CLICK, 1.8f);
             }
-            case GALAXY -> play(mc, first ? SoundEvents.END_PORTAL_SPAWN
-                    : next == 1 ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, 1f);
+            case GALAXY -> play(mc, first ? SoundEvents.END_PORTAL_SPAWN : SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f);
             default -> play(mc, SoundEvents.EXPERIENCE_ORB_PICKUP, 1f);
         }
     }
