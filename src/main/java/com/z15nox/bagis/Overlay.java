@@ -22,15 +22,18 @@ import java.util.Random;
 
 /** Sıradaki ödemeleri tek tek oynatır. Her şey dikdörtgen ve yazıyla çizilir. */
 final class Overlay {
-    private static final int NORMAL = 0, LAUGH = 1, THANKS = 2, FIREWORKS = 3, JACKPOT = 4, GALAXY = 5;
-    private static final long[] DURATIONS = {3000, 4100, 5000, 5000, 8000, 10000};
-    private static final int[] COLORS = {0xFF7CE0A0, 0xFFFFD84A, 0xFF5CC8FF, 0xFFFF8A3D, 0xFFFFC400, 0xFFC58CFF};
+    private static final int NORMAL = 0, LAUGH = 1, THANKS = 2, FIREWORKS = 3, JACKPOT = 4, GALAXY = 5, HALAY = 6;
+    // Müzik 144 BPM; bir takla tam 3 vuruş sürer.
+    private static final float HALAY_END = 5f, JUMP = 1.25f, FINALE = 13.75f, BEATS_PER_SECOND = 2.4f;
+    private static final long[] DURATIONS = {3000, 4100, 5000, 5000, 8000, 10000, 15000};
+    private static final int[] COLORS = {0xFF7CE0A0, 0xFFFFD84A, 0xFF5CC8FF, 0xFFFF8A3D, 0xFFFFC400, 0xFFC58CFF, 0xFFFF4D6D};
     private static final int WHITE = 0xFFFFFFFF;
 
     private static final Identifier GALAXY_TEXTURE =
             Identifier.fromNamespaceAndPath("z15nox_bagis", "textures/gui/galaxy.png");
     private static final SoundEvent LAUGH_SOUND = sound("laugh"), COIN_SOUND = sound("coin"),
-            FIREWORK_SOUND = sound("firework"), SPIN_SOUND = sound("spin"), WIN_SOUND = sound("win"), GALAXY_SOUND = sound("galaxy");
+            FIREWORK_SOUND = sound("firework"), SPIN_SOUND = sound("spin"), WIN_SOUND = sound("win"), GALAXY_SOUND = sound("galaxy"),
+            HALAY_SOUND = sound("halay");
 
     private static SoundEvent sound(String name) {
         return SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath("z15nox_bagis", name));
@@ -60,6 +63,7 @@ final class Overlay {
     }
 
     private int kind(long amount) {
+        if (amount >= config.halayLimit) return HALAY;
         if (amount >= config.limits[3]) return GALAXY;
         if (amount >= config.limits[2]) return JACKPOT;
         if (amount >= config.limits[1]) return FIREWORKS;
@@ -112,6 +116,7 @@ final class Overlay {
             }
             case JACKPOT -> jackpot(g, mc.font, s, w, h, pop);
             case GALAXY -> galaxy(g, s, w, h, pop);
+            case HALAY -> halay(g, mc, s, w, h, pop);
             default -> {
                 impact(g, s, w / 2, 32, w, h, COLORS[NORMAL]);
                 confetti(g, s, w, h, 30);
@@ -386,6 +391,208 @@ final class Overlay {
         g.pose().popMatrix();
     }
 
+    // ---- 20m+: halay ve takla ----
+
+    private void halay(GuiGraphics g, Minecraft mc, float s, int w, int h, float pop) {
+        findSender(mc);
+        Dancer dancer = sender == null ? new Dancer(null, false)
+                : new Dancer(sender.getSkin().body().texturePath(), sender.getSkin().model().name().equals("SLIM"));
+        boolean drop = s >= HALAY_END;
+        float beat = drop ? (s - HALAY_END) * BEATS_PER_SECOND : s * BEATS_PER_SECOND;
+        float pulse = (float) Math.exp(-(beat - (int) beat) * 5f); // her vuruşta 1'e çıkıp söner
+        int floor = (int) (h * 0.88f);
+        float u = Math.min(h / 110f, w / 210f);
+
+        stage(g, s, w, h, floor, pop, pulse, drop);
+
+        if (!drop) {
+            line(g, dancer, s + 0.2f, w / 2f, floor - h * 3 / 10, u * 0.75f * pop, 7, 0.6f); // arka sıra
+            line(g, dancer, s, w / 2f + Mth.sin(s * (float) Math.PI / 2f) * w * 0.07f, floor, u * 1.3f * pop, 5, 1f);
+            confetti(g, s, w, h, 90);
+        } else if (s < FINALE) {
+            flames(g, s - HALAY_END, w, floor, h);
+            flips(g, dancer, s - HALAY_END, w, h, floor, u * pop);
+            impact(g, s - HALAY_END, w / 2, h / 2, w, h, 0xFFFFD84A);
+            coins(g, s, w, h, 70);
+            confetti(g, s - HALAY_END, w, h, 140);
+            confetti(g, s - 10f, w, h, 140);
+            fireworks(g, s - HALAY_END, w, h, 18, 0.45f);
+        } else {
+            finale(g, mc.font, dancer, s - FINALE, w, h, floor, u * pop);
+        }
+        shout(g, mc.font, "§l" + compact(config.halayLimit).toLowerCase(Locale.ROOT) + " at, sen de oynat!",
+                w / 2, h - 10, 1.5f, s + 0.3f, w);
+    }
+
+    /** Karanlık sahne: ekolayzır, spot ışıkları, lazerler ve ritimle parlayan zemin. */
+    private void stage(GuiGraphics g, float s, int w, int h, int floor, float pop, float pulse, boolean drop) {
+        g.fill(0, 0, w, h, alpha(0xFF0B0216, 0.86f * pop));
+
+        int bars = 32;
+        for (int i = 0; i < bars; i++) {
+            float level = 0.25f + 0.75f * Math.abs(Mth.sin(i * 1.7f + s * 5f) * Mth.sin(i * 0.43f + s * 2.3f));
+            int top = floor - (int) (h * 0.38f * level * (0.55f + 0.45f * pulse));
+            int x = i * w / bars;
+            int color = hsv((i / (float) bars + s * 0.1f) % 1f, 0.85f);
+            for (int y = floor - 5; y > top; y -= 6) g.fill(x + 1, y, (i + 1) * w / bars - 1, y + 4, alpha(color, 0.28f * pop));
+        }
+
+        for (int i = 0; i < 4; i++) {
+            g.pose().pushMatrix();
+            g.pose().translate(w * (0.125f + i * 0.25f), -10);
+            g.pose().rotate(Mth.sin(s * 2.1f + i * 1.9f) * 0.6f);
+            int light = hsv((s * 0.15f + i * 0.25f) % 1f, 0.7f);
+            for (int layer = 1; layer <= 3; layer++) {
+                g.fill(-7 * layer, 0, 7 * layer, h + 60, alpha(light, (0.04f + 0.05f * pulse) * pop));
+            }
+            g.pose().popMatrix();
+        }
+        if (drop) { // iki köşeden tarayan lazerler
+            for (int side = 0; side < 2; side++) {
+                for (int i = 0; i < 5; i++) {
+                    g.pose().pushMatrix();
+                    g.pose().translate(side == 0 ? 0 : w, 0);
+                    float angle = 0.25f + i * 0.2f + 0.18f * Mth.sin(s * 3f + i);
+                    g.pose().rotate(side == 0 ? angle : (float) Math.PI - angle);
+                    g.fill(0, -1, w, 1, alpha(side == 0 ? 0xFF35FF9A : 0xFFFF35D0, 0.45f * pop));
+                    g.pose().popMatrix();
+                }
+            }
+        }
+
+        int tile = Math.max(12, w / 20);
+        for (int i = 0; i * tile < w; i++) {
+            int color = hsv((i * 0.09f + (int) (s * BEATS_PER_SECOND) * 0.13f) % 1f, 0.85f);
+            g.fill(i * tile, floor, i * tile + tile - 1, h, alpha(color, (0.35f + 0.45f * pulse) * pop));
+            g.fill(i * tile, floor, i * tile + tile - 1, floor + 2, alpha(color, pop));
+        }
+    }
+
+    /** İnişlerde sahnenin iki yanından fışkıran alev sütunları. */
+    private void flames(GuiGraphics g, float s, int w, int floor, int h) {
+        float since = (s % JUMP) - 1.0f;
+        if (since < 0) since += s >= JUMP ? JUMP : 10f;
+        if (since > 0.55f) return;
+        float power = since < 0.12f ? since / 0.12f : 1f - (since - 0.12f) / 0.43f;
+        Random random = new Random((long) (s * 30));
+        for (float at : new float[] {0.04f, 0.28f, 0.72f, 0.96f}) {
+            int x = (int) (w * at);
+            int height = (int) (h * 0.55f * power);
+            for (int i = 0; i < 46; i++) {
+                float f = random.nextFloat();
+                int fx = x + (int) ((random.nextFloat() - 0.5f) * (10 + f * 26));
+                int fy = floor - (int) (f * height);
+                int size = 2 + (int) ((1f - f) * 6);
+                int color = f < 0.3f ? 0xFFFFF3A0 : f < 0.65f ? 0xFFFF9A1F : 0xFFE8331C;
+                g.fill(fx - size / 2, fy - size, fx + size / 2 + 1, fy, alpha(color, power * (1f - f * 0.5f)));
+            }
+        }
+    }
+
+    /** Son kare: dev miktar damgası ve kollar havada zafer pozu. */
+    private void finale(GuiGraphics g, Font font, Dancer dancer, float s, int w, int h, int floor, float u) {
+        rays(g, s * 3f, w / 2, h / 2, w, 1f, 0xFFFFD84A);
+        line(g, dancer, s, w * 0.15f, floor, u * 0.75f, 3, 1f);
+        line(g, dancer, s + 0.2f, w * 0.85f, floor, u * 0.75f, 3, 1f);
+
+        g.pose().pushMatrix();
+        g.pose().translate(w / 2f, floor);
+        g.pose().scale(u * 1.6f, u * 1.6f);
+        float wave = Mth.sin(s * 18f) * 0.18f;
+        dancer.draw(g, new Dancer.Pose(2.6f + wave, 2.6f - wave, 0f, 0f, Mth.sin(s * 5f) * 0.6f, 0f, 0f), 1f);
+        g.pose().popMatrix();
+
+        String stamp = "§l" + compact(config.halayLimit) + "!";
+        float slam = 1f + 3f * Math.max(0f, 1f - s / 0.22f);
+        shout(g, font, stamp, w / 2, (int) (h * 0.32f), 6f * slam, s, w);
+        impact(g, s - 0.15f, w / 2, (int) (h * 0.32f), w, h, 0xFFFFD84A);
+        fireworks(g, s + 0.3f, w, h, 12, 0.08f);
+        coins(g, s, w, h, 220);
+        confetti(g, s, w, h, 220);
+    }
+
+    /** Omuz omuza halay: vuruşa göre sekme, ayak atma ve arada çökme. En soldaki mendil sallar. */
+    private void line(GuiGraphics g, Dancer dancer, float s, float cx, int floor, float u, int count, float opacity) {
+        float beat = s * BEATS_PER_SECOND;
+        int step = (int) beat;
+        float swing = Mth.sin((beat - step) * (float) Math.PI);
+        float squat = step % 8 >= 6 ? swing * 4f : 0f;
+        for (int i = 0; i < count; i++) {
+            g.pose().pushMatrix();
+            g.pose().translate(cx + (i - (count - 1) / 2f) * 17f * u, floor);
+            g.pose().scale(u, u);
+            // Girişte dansçılar sırayla yukarıdan düşer.
+            float fall = s < HALAY_END ? Math.max(0f, 1f - (s - i * 0.08f) / 0.35f) : 0f;
+            g.pose().translate(0, -swing * 3f + squat - fall * fall * 120f);
+            g.pose().rotate(Mth.sin(beat * (float) Math.PI / 2f) * 0.09f);
+            float kickLeft = step % 2 == 0 ? swing * 0.8f : 0f;
+            float kickRight = step % 2 == 1 ? swing * 0.8f : 0f;
+            float left = i == 0 ? 2.6f + Mth.sin(s * 14) * 0.25f : 1.45f;
+            float yaw = 0.45f * Mth.sin(beat * (float) Math.PI / 4f);
+            dancer.draw(g, new Dancer.Pose(left, i == count - 1 ? 0.5f + swing * 0.3f : 1.45f,
+                    kickLeft * 1.3f, kickRight * 1.3f, yaw, 0f, 0f), opacity);
+            if (i == 0) { // mendil: elin ucunda döner
+                int handX = (int) (-6 - Mth.sin(left) * 10);
+                int handY = (int) (-22 + Mth.cos(left) * 10);
+                g.pose().pushMatrix();
+                g.pose().translate(handX, handY);
+                g.pose().rotate(s * 11f);
+                g.fill(0, -2, 9, 3, 0xFFFF2D4A);
+                g.fill(6, -3, 10, 4, 0xFFFF7A8C);
+                g.pose().popMatrix();
+            }
+            g.pose().popMatrix();
+        }
+    }
+
+    /** Her 1,25 saniyede bir takla; her üçüncüsü ve sonuncusu çift takla. */
+    private void flips(GuiGraphics g, Dancer dancer, float s, int w, int h, int floor, float u) {
+        int jump = Math.min(6, (int) (s / JUMP));
+        float phase = s - jump * JUMP;
+        float big = u * 1.5f;
+        // Kenarlarda halay devam eder.
+        line(g, dancer, s, w * 0.14f, floor, u * 0.6f, 3, 1f);
+        line(g, dancer, s + 0.25f, w * 0.86f, floor, u * 0.6f, 3, 1f);
+
+        if (phase >= 1.0f) { // yere iniş: şok dalgası
+            impact(g, phase - 1.0f, w / 2, floor, w, h, hsv(jump * 0.17f % 1f, 0.7f));
+        }
+        for (int ghost = 3; ghost >= 0; ghost--) { // arkasında iz bırakır
+            float p = phase - ghost * 0.05f;
+            float air = Mth.clamp((p - 0.2f) / 0.8f, 0f, 1f);
+            if (ghost > 0 && (air <= 0f || air >= 1f)) continue;
+            float height = Mth.sin(air * (float) Math.PI) * h * 0.16f;
+            float turns = jump % 3 == 2 || jump == 6 ? 2f : 1f;
+            float eased = air * air * (3f - 2f * air);
+            float angle = eased * turns * (float) Math.PI * 2f * (jump % 2 == 0 ? 1f : -1f);
+            // Sıçramadan önce ve inince hafif çöker.
+            float squash = p < 0.2f ? 1f - 0.18f * Mth.sin(p / 0.2f * (float) Math.PI)
+                    : p > 1.0f ? 1f - 0.22f * Mth.sin((p - 1.0f) / 0.25f * (float) Math.PI) : 1f;
+
+            g.pose().pushMatrix();
+            g.pose().translate(w / 2f, floor - height - 16 * big * squash);
+            g.pose().scale(big, big * squash);
+            g.pose().translate(0, 16);
+            float arms = 0.4f + Mth.sin(air * (float) Math.PI) * 2.2f;
+            float legs = Mth.sin(air * (float) Math.PI) * 0.6f;
+            boolean side = jump % 4 == 2; // yana takla
+            float yaw = (jump % 2 == 0 ? 0.75f : -0.75f) + Mth.sin(s * 2f) * 0.2f;
+            dancer.draw(g, new Dancer.Pose(arms, arms, legs, -legs, yaw, side ? 0f : angle, side ? angle : 0f),
+                    ghost == 0 ? 1f : 0.28f - ghost * 0.06f);
+            g.pose().popMatrix();
+        }
+    }
+
+    /** Gökkuşağı renkli, bütün olarak titreyen başlık. */
+    private void shout(GuiGraphics g, Font font, String value, int cx, int cy, float size, float s, int w) {
+        g.pose().pushMatrix();
+        g.pose().translate(cx + Mth.sin(s * 67) * 2.2f, cy + Mth.cos(s * 83) * 2f);
+        float scale = fit(font, value, size, w - 20);
+        g.pose().scale(scale, scale);
+        g.drawCenteredString(font, value, 0, -4, hsv(s * 0.7f % 1f, 0.75f));
+        g.pose().popMatrix();
+    }
+
     // ---- ortak parçalar ----
 
     /** Yazı ilk çeyrek saniyede büyükten küçüğe "çakılır". */
@@ -462,7 +669,7 @@ final class Overlay {
         float jx = 0;
         float jy = 0;
         float tilt = 0;
-        if (kind == GALAXY) { // yalnızca titreme
+        if (kind >= GALAXY) { // yalnızca titreme
             jx = Mth.sin(s * 71) * 3.5f;
             jy = Mth.cos(s * 89) * 3f;
             tilt = Mth.sin(s * 57) * 0.025f;
@@ -485,7 +692,7 @@ final class Overlay {
         }
 
         int x = -half + 8;
-        if (kind == GALAXY) { // harf harf gökkuşağı
+        if (kind >= GALAXY) { // harf harf gökkuşağı
             String plain = who.replaceAll("§.", "");
             int lx = x;
             for (int i = 0; i < plain.length(); i++) {
@@ -528,13 +735,17 @@ final class Overlay {
 
     /** Oyuncu listesindeki görünümden kafayı çizer; bulunamazsa soru işareti. */
     private void head(GuiGraphics g, Minecraft mc, int x, int y, int size) {
-        if (sender == null && mc.getConnection() != null) sender = mc.getConnection().getPlayerInfo(current.name());
+        findSender(mc);
         if (sender != null) {
             PlayerFaceRenderer.draw(g, sender.getSkin(), x, y, size);
         } else {
             g.fill(x, y, x + size, y + size, 0xFF4A4A55);
             g.drawCenteredString(mc.font, "?", x + size / 2, y + size / 2 - 4, WHITE);
         }
+    }
+
+    private void findSender(Minecraft mc) {
+        if (sender == null && mc.getConnection() != null) sender = mc.getConnection().getPlayerInfo(current.name());
     }
 
     /** 31, 10K, 1,5M, 2B gibi kısa yazım; fazla basamaklar aşağı yuvarlanır. */
@@ -589,7 +800,8 @@ final class Overlay {
         int x = config.panelX;
         int y = config.panelY;
         String[] rows = {"31 → Gülme", number(config.limits[0]) + "+ → Teşekkür", number(config.limits[1]) + "+ → Havai fişek",
-                number(config.limits[2]) + "+ → Jackpot", number(config.limits[3]) + "+ → Galaksi"};
+                number(config.limits[2]) + "+ → Jackpot", number(config.limits[3]) + "+ → Galaksi",
+                number(config.halayLimit) + "+ → Halay"};
         g.fill(x, y, x + 120, y + 18 + rows.length * 11, 0x90000000);
         g.drawString(mc.font, "z15nox pay modu", x + 6, y + 5, WHITE);
         for (int i = 0; i < rows.length; i++) g.drawString(mc.font, rows[i], x + 6, y + 18 + i * 11, COLORS[i + 1]);
@@ -622,6 +834,7 @@ final class Overlay {
                 else play(mc, SoundEvents.ANVIL_PLACE, 1f); // DANK: Minecraft'ın örs koyma sesi
             }
             case GALAXY -> play(mc, GALAXY_SOUND, 1f);
+            case HALAY -> play(mc, HALAY_SOUND, 1f);
             default -> play(mc, COIN_SOUND, 1f);
         }
     }

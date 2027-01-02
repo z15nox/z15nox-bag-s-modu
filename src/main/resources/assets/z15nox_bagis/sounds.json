@@ -24,6 +24,11 @@
    "z15nox_bagis:firework"
   ]
  },
+ "halay": {
+  "sounds": [
+   "z15nox_bagis:halay"
+  ]
+ },
  "galaxy": {
   "sounds": [
    "z15nox_bagis:galaxy"

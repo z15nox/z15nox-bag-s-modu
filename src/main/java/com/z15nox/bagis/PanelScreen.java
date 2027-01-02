@@ -19,10 +19,10 @@ final class PanelScreen extends Screen {
     @Override
     protected void init() {
         // Ekran kısaysa sığması için satır aralığı küçülür.
-        int step = Math.max(17, Math.min(22, (height - 24) / 12));
+        int step = Math.max(17, Math.min(22, (height - 24) / 13));
         int y = 20;
 
-        long[] amounts = {1_000, 31, config.limits[0], config.limits[1], config.limits[2], config.limits[3]};
+        long[] amounts = {1_000, 31, config.limits[0], config.limits[1], config.limits[2], config.limits[3], config.halayLimit};
         for (long amount : amounts) {
             button(8, y, 130, "Test: " + String.format("%,d", amount), b -> {
                 overlay.clear();

@@ -20,6 +20,8 @@ public final class Config {
     public int panelY = 40;
     public boolean sound = true;
     public float volume = 1.0f;
+    /** Bu miktar ve üstünde halay + takla animasyonu oynar. */
+    public long halayLimit = 20_000_000L;
     /** Alt sınırlar: orta, büyük, dev, efsane */
     public long[] limits = {10_000L, 100_000L, 1_000_000L, 10_000_000L};
     /** Sunucu farklı bir mesaj kullanırsa buraya regex eklenebilir (name ve amount gruplarıyla). */
